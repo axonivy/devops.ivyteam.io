@@ -30,7 +30,7 @@ class TestPullRequestCache {
       .user("alex")
       .repository("axonivy/test")
       .id(1)
-      .branchName("master")
+      .branchName("main")
       .build();
 
   @BeforeEach
@@ -51,7 +51,7 @@ class TestPullRequestCache {
 
   @Test
   void existing() {
-    assertThat(cache.get("axonivy/test", "master")).containsExactly(PR);
+    assertThat(cache.get("axonivy/test", "main")).containsExactly(PR);
   }
 
   @Test
@@ -63,11 +63,11 @@ class TestPullRequestCache {
         .user("alex")
         .repository("axonivy/test2")
         .id(2)
-        .branchName("master")
+        .branchName("main")
         .build();
     prs.create(pr1);
     cache = new PullRequestCache(prs.all());
-    assertThat(cache.get("axonivy/test", "master")).containsExactly(PR);
+    assertThat(cache.get("axonivy/test", "main")).containsExactly(PR);
   }
 
   @Test

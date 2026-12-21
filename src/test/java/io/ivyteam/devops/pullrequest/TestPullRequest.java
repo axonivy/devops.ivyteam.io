@@ -11,7 +11,7 @@ class TestPullRequest {
       .user("alex")
       .repository("axonivy/test")
       .id(1)
-      .branchName("master")
+      .branchName("main")
       .build();
 
   @Test
@@ -36,6 +36,6 @@ class TestPullRequest {
 
   @Test
   void branchName() {
-    assertThat(PR.branchName()).isEqualTo("master");
+    assertThat(PR.branchName()).isEqualTo("main");
   }
 }

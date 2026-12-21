@@ -29,7 +29,7 @@ class TestPullRequestRepository {
       .user("alex")
       .repository("axonivy/test")
       .id(1)
-      .branchName("master")
+      .branchName("main")
       .build();
 
   @BeforeEach
