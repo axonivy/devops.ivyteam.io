@@ -139,7 +139,7 @@ public class BranchGrid {
 
     var excludedBranchPrefixes = new TextField();
     excludedBranchPrefixes.setWidth("70%");
-    excludedBranchPrefixes.setHelperText("Branch prefixes to be excluded, e.g. main,master,release/,stale/");
+    excludedBranchPrefixes.setHelperText("Branch prefixes to be excluded, e.g. main,release/,stale/");
     excludedBranchPrefixes.setValueChangeMode(ValueChangeMode.EAGER);
     excludedBranchPrefixes.addValueChangeListener(e -> {
       excludedPrefixes = e.getValue();
