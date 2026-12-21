@@ -36,9 +36,9 @@ public class SettingsManager {
     settings.gitHubAppId(properties.getProperty(Settings.GITHUB_APP_ID, ""));
     settings.gitHubAppInstallationId(properties.getProperty(Settings.GITHUB_APP_INSTALLATION_ID, ""));
     settings.excludedBranchPrefixes(properties.getProperty(Settings.EXCLUDED_BRANCH_PREFIXES,
-        "master,release/,stale/,dependabot/,gh-pages,dev/"));
+        "main,master,release/,stale/,dependabot/,gh-pages,dev/"));
     settings.branchProtectionPrefixes(properties.getProperty(Settings.BRANCH_PROTECTION_PREFIXES,
-        "master,release/"));
+        "main,master,release/"));
     settings.autolinkUrl(properties.getProperty(Settings.AUTOLINK_URL, ""));
     settings.autolinkPrefix(properties.getProperty(Settings.AUTOLINK_PREFIX, ""));
     return settings;
