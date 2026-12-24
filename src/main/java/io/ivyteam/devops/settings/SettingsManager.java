@@ -55,7 +55,7 @@ public class SettingsManager {
     properties.setProperty(Settings.AUTOLINK_URL, settings.autolinkUrl());
     properties.setProperty(Settings.AUTOLINK_PREFIX, settings.autolinkPrefix());
 
-    try (var out = Files.newOutputStream(path, java.nio.file.StandardOpenOption.CREATE)) {
+    try (var out = Files.newOutputStream(path)) {
       properties.store(out, null);
     } catch (IOException ex) {
       throw new RuntimeException(ex);

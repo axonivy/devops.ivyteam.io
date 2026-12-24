@@ -1,86 +1,116 @@
 package io.ivyteam.devops.settings;
 
+import java.util.List;
+
+import com.vaadin.flow.component.AbstractField;
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.formlayout.FormLayout.ResponsiveStep;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.textfield.TextFieldBase;
+import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.Route;
 
+import io.ivyteam.devops.view.Ui;
 import io.ivyteam.devops.view.View;
 
 @Route("/settings")
 public class SettingsView extends View {
 
-  private final Settings settings;
+  private final PasswordField gitHubClientId = new PasswordField("Client ID");
+  private final PasswordField gitHubClientSecret = new PasswordField("Client secret");
+  private final TextField gitHubAppId = new TextField("Application ID");
+  private final TextField gitHubAppInstallationId = new TextField("Installation ID");
+  private final TextField excludedBranchPrefixes = new TextField("Excluded branch prefixes");
+  private final TextField branchProtectionPrefixes = new TextField("Protected branch prefixes");
+  private final TextField autolinkPrefix = new TextField("Prefix");
+  private final TextField autolinkUrl = new TextField("URL");
 
-  private final PasswordField githubClientId;
-  private final PasswordField githubClientSecret;
-  private final TextField gitHubAppId;
-  private final TextField gitHubAppInstallationId;
-  private final TextField excludedBranchPrefixes;
-  private final TextField branchProtectionPrefixes;
-  private final TextField autolinkUrl;
-  private final TextField autolinkPrefix;
+  private final Button save = new Button("Save");
+  private final Button discard = new Button("Discard changes");
 
   public SettingsView() {
-    this.settings = SettingsManager.INSTANCE.get();
+    excludedBranchPrefixes.setHelperText("Hidden by default in branch lists, e.g. main,release/,stale/");
+    branchProtectionPrefixes.setHelperText("Protection is turned on for these branches, and off for all others");
+    autolinkPrefix.setHelperText("e.g. XIVY-");
+    autolinkUrl.setHelperText("Use <num> as placeholder, e.g. https://example.com/browse/XIVY-<num>");
 
-    var div = new VerticalLayout();
+    for (var field : List.<TextFieldBase<?, String>>of(gitHubClientId, gitHubClientSecret, gitHubAppId,
+        gitHubAppInstallationId, excludedBranchPrefixes, branchProtectionPrefixes, autolinkPrefix, autolinkUrl)) {
+      field.setValueChangeMode(ValueChangeMode.EAGER);
+      field.addValueChangeListener(this::changed);
+    }
 
-    githubClientId = new PasswordField("GitHub Client ID");
-    githubClientId.setValue(settings.gitHubClientId());
-    githubClientId.addValueChangeListener(event -> saveSettings());
+    save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+    save.addClickListener(_ -> save());
+    discard.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+    discard.addClickListener(_ -> load());
 
-    githubClientSecret = new PasswordField("GitHub Client Secret");
-    githubClientSecret.setValue(settings.gitHubClientSecret());
-    githubClientSecret.addValueChangeListener(event -> saveSettings());
+    var actions = Ui.div("form-actions", save, discard);
+    actions.addClassName("sticky");
 
-    gitHubAppId = new TextField("GitHub Application ID");
-    gitHubAppId.setValue(settings.gitHubAppId());
-    gitHubAppId.addValueChangeListener(event -> saveSettings());
+    var page = Ui.page(
+        Ui.card("GitHub login", "Used to log in to this website. Changes take effect after a restart.",
+            form(gitHubClientId, gitHubClientSecret)),
+        Ui.card("GitHub app", "Used to read and update the repositories of the organization.",
+            form(gitHubAppId, gitHubAppInstallationId)),
+        Ui.card("Branches", "Comma separated lists of branch name prefixes.",
+            form(excludedBranchPrefixes, branchProtectionPrefixes)),
+        Ui.card("Autolinks", "Turns references like XIVY-123 into links on GitHub.",
+            form(autolinkPrefix, autolinkUrl)),
+        actions);
+    page.addClassName("narrow");
+    setContent(page);
 
-    gitHubAppInstallationId = new TextField("GitHub Application Installation ID");
-    gitHubAppInstallationId.setValue(settings.gitHubAppInstallationId());
-    gitHubAppInstallationId.addValueChangeListener(event -> saveSettings());
-
-    excludedBranchPrefixes = new TextField("Excluded branch prefixes");
-    excludedBranchPrefixes.setValue(settings.excludedBranchPrefixes());
-    excludedBranchPrefixes.addValueChangeListener(event -> saveSettings());
-
-    branchProtectionPrefixes = new TextField("Branch protection prefixes");
-    branchProtectionPrefixes.setValue(settings.branchProtectionPrefixes());
-    branchProtectionPrefixes.addValueChangeListener(event -> saveSettings());
-
-    autolinkUrl = new TextField("Autolink URL");
-    autolinkUrl.setValue(settings.autolinkUrl());
-    autolinkUrl.addValueChangeListener(event -> saveSettings());
-
-    autolinkPrefix = new TextField("Autolink Prefix");
-    autolinkPrefix.setValue(settings.autolinkPrefix());
-    autolinkPrefix.addValueChangeListener(event -> saveSettings());
-
-    var formLayout = new FormLayout();
-    formLayout.add(githubClientId, githubClientSecret, gitHubAppId, gitHubAppInstallationId,
-        excludedBranchPrefixes,
-        branchProtectionPrefixes, autolinkUrl, autolinkPrefix);
-    formLayout.setResponsiveSteps(new ResponsiveStep("0", 1));
-    div.setMaxWidth("50%");
-    div.add(formLayout);
-
-    setContent(div);
+    load();
   }
 
-  private void saveSettings() {
-    settings.gitHubClientId(githubClientId.getValue());
-    settings.gitHubClientSecret(githubClientSecret.getValue());
+  private static FormLayout form(Component... fields) {
+    var form = new FormLayout(fields);
+    form.setResponsiveSteps(new ResponsiveStep("0", 1));
+    return form;
+  }
+
+  private void changed(AbstractField.ComponentValueChangeEvent<?, String> event) {
+    if (event.isFromClient()) {
+      setDirty(true);
+    }
+  }
+
+  private void setDirty(boolean dirty) {
+    save.setEnabled(dirty);
+    discard.setEnabled(dirty);
+  }
+
+  private void load() {
+    var settings = SettingsManager.INSTANCE.get();
+    gitHubClientId.setValue(settings.gitHubClientId());
+    gitHubClientSecret.setValue(settings.gitHubClientSecret());
+    gitHubAppId.setValue(settings.gitHubAppId());
+    gitHubAppInstallationId.setValue(settings.gitHubAppInstallationId());
+    excludedBranchPrefixes.setValue(settings.excludedBranchPrefixes());
+    branchProtectionPrefixes.setValue(settings.branchProtectionPrefixes());
+    autolinkPrefix.setValue(settings.autolinkPrefix());
+    autolinkUrl.setValue(settings.autolinkUrl());
+    setDirty(false);
+  }
+
+  private void save() {
+    var settings = SettingsManager.INSTANCE.get();
+    settings.gitHubClientId(gitHubClientId.getValue());
+    settings.gitHubClientSecret(gitHubClientSecret.getValue());
     settings.gitHubAppId(gitHubAppId.getValue());
     settings.gitHubAppInstallationId(gitHubAppInstallationId.getValue());
     settings.excludedBranchPrefixes(excludedBranchPrefixes.getValue());
     settings.branchProtectionPrefixes(branchProtectionPrefixes.getValue());
-    settings.autolinkUrl(autolinkUrl.getValue());
     settings.autolinkPrefix(autolinkPrefix.getValue());
+    settings.autolinkUrl(autolinkUrl.getValue());
     SettingsManager.INSTANCE.save(settings);
+    setDirty(false);
+    Ui.success("Settings saved");
   }
 
   @Override

@@ -23,7 +23,8 @@ import io.ivyteam.devops.settings.SettingsManager;
 
 @SpringBootApplication
 @StyleSheet(Lumo.STYLESHEET)
-@ColorScheme(Value.LIGHT)
+@StyleSheet("styles.css")
+@ColorScheme(Value.SYSTEM)
 @Push
 @EnableScheduling
 public class Application implements AppShellConfigurator {

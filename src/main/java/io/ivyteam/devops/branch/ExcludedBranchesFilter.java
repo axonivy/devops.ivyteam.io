@@ -20,6 +20,8 @@ class ExcludedBranchesFilter implements SerializablePredicate<Branch> {
       return true;
     }
     return !Arrays.stream(excludedBranches.split(","))
+        .map(String::trim)
+        .filter(excludedBranche -> !excludedBranche.isEmpty())
         .anyMatch(excludedBranche -> branch.name().startsWith(excludedBranche));
   }
 }

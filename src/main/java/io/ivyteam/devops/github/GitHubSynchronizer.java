@@ -3,6 +3,7 @@ package io.ivyteam.devops.github;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -14,6 +15,7 @@ import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GHPullRequest;
 import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GHUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -55,9 +57,9 @@ public class GitHubSynchronizer {
   @Autowired
   private SecurityScannerRepository securityScanners;
 
-  private boolean isRunning = false;
+  private volatile boolean isRunning = false;
 
-  private Progress progress;
+  private volatile Progress progress;
 
   private final List<Consumer<Progress>> progressListener = new CopyOnWriteArrayList<>();
 
@@ -88,6 +90,7 @@ public class GitHubSynchronizer {
 
   public synchronized void run() {
     isRunning = true;
+    var result = "Finished successfully";
     try {
       var org = gitHub.org();
 
@@ -146,10 +149,11 @@ public class GitHubSynchronizer {
       }
 
     } catch (Exception ex) {
+      result = "Failed: " + ex.getMessage();
       throw new RuntimeException(ex);
     } finally {
       isRunning = false;
-      progressListener.clear();
+      notify(result, 1);
     }
   }
 
@@ -232,10 +236,31 @@ public class GitHubSynchronizer {
           .title(pr.getTitle())
           .user(pr.getUser().getLogin())
           .branchName(pr.getHead().getRef())
+          .assignees(pr.getAssignees().stream().map(GHUser::getLogin).toList())
+          .reviewers(reviewersOf(pr))
           .build();
     } catch (IOException e) {
       throw new RuntimeException(e);
     }
+  }
+
+  /**
+   * GitHub removes a user from the requested reviewers as soon as the review is
+   * submitted, therefore submitted reviews need to be considered too.
+   */
+  private List<String> reviewersOf(GHPullRequest pr) throws IOException {
+    var reviewers = new LinkedHashSet<String>();
+    for (var reviewer : pr.getRequestedReviewers()) {
+      reviewers.add(reviewer.getLogin());
+    }
+    for (var review : pr.listReviews()) {
+      var user = review.getUser();
+      if (user != null) { // deleted account
+        reviewers.add(user.getLogin());
+      }
+    }
+    reviewers.remove(pr.getUser().getLogin());
+    return List.copyOf(reviewers);
   }
 
   private Branch toBranch(GHBranch branch, GHRepository repo) {

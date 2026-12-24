@@ -21,6 +21,10 @@ public record User(
     return "https://github.com/" + login;
   }
 
+  public static boolean isBot(String login) {
+    return login.endsWith("[bot]");
+  }
+
   public static Builder create() {
     return new Builder();
   }

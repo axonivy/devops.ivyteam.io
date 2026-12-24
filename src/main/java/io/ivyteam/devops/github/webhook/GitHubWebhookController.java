@@ -2,6 +2,8 @@ package io.ivyteam.devops.github.webhook;
 
 import java.time.ZonedDateTime;
 import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -67,15 +69,24 @@ public class GitHubWebhookController {
   @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE, headers = "X-GitHub-Event=pull_request")
   public ResponseEntity<String> pr(@RequestBody PullRequestBean bean) {
     var pr = bean.toPullRequest();
-    if ("opened".equals(bean.action)) {
-      prs.create(pr);
-      return ResponseEntity.ok().body("CREATED");
-    }
     if ("closed".equals(bean.action)) {
       prs.delete(pr);
       return ResponseEntity.ok().body("DELETED");
     }
+    var existing = prs.find(pr.repository(), pr.id());
+    if (existing.isPresent()) {
+      prs.update(bean.toPullRequest(existing.get().reviewers()));
+      return ResponseEntity.ok().body("UPDATED");
+    }
+    if ("opened".equals(bean.action) || "reopened".equals(bean.action)) {
+      prs.create(pr);
+      return ResponseEntity.ok().body("CREATED");
+    }
     return ResponseEntity.noContent().build();
+  }
+
+  private static List<String> logins(List<User> users) {
+    return users == null ? List.of() : users.stream().map(User::login).toList();
   }
 
   private static Date tsToDate(String timestamp) {
@@ -108,15 +119,31 @@ public class GitHubWebhookController {
   record PullRequestBean(
       String action,
       PrDetail pull_request,
-      Repository repository) {
+      Repository repository,
+      User requested_reviewer) {
 
     PullRequest toPullRequest() {
+      return toPullRequest(List.of());
+    }
+
+    /**
+     * The event contains only pending review requests. Known reviewers are kept,
+     * because they may have already submitted their review.
+     */
+    PullRequest toPullRequest(List<String> knownReviewers) {
+      var reviewers = new LinkedHashSet<>(knownReviewers);
+      reviewers.addAll(logins(this.pull_request.requested_reviewers));
+      if ("review_request_removed".equals(this.action) && this.requested_reviewer != null) {
+        reviewers.remove(this.requested_reviewer.login);
+      }
       return PullRequest.create()
           .repository(this.repository.full_name)
           .id(this.pull_request.number)
           .title(this.pull_request.title)
           .user(this.pull_request.user.login)
           .branchName(this.pull_request.head.ref)
+          .assignees(logins(this.pull_request.assignees))
+          .reviewers(List.copyOf(reviewers))
           .build();
     }
   }
@@ -133,7 +160,8 @@ public class GitHubWebhookController {
   record User(String login) {
   }
 
-  record PrDetail(long number, String title, User user, Head head) {
+  record PrDetail(long number, String title, User user, Head head, List<User> assignees,
+      List<User> requested_reviewers) {
   }
 
   record Head(String ref) {
