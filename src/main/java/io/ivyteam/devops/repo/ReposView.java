@@ -3,7 +3,6 @@ package io.ivyteam.devops.repo;
 import java.util.Comparator;
 
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.dataview.GridListDataView;
 import com.vaadin.flow.component.html.Anchor;
@@ -89,16 +88,6 @@ public class ReposView extends View {
 
     grid.addComponentColumn(repo -> {
       var layout = new HorizontalLayout();
-      if (repo.archived()) {
-        var icon = createIcon(VaadinIcon.ARCHIVE);
-        icon.setTooltipText("Archived");
-        layout.add(icon);
-      }
-      return layout;
-    }).setWidth("75px");
-
-    grid.addComponentColumn(repo -> {
-      var layout = new HorizontalLayout();
       if (repo.privateRepo()) {
         var icon = createIcon(VaadinIcon.LOCK);
         icon.setTooltipText("Private");
@@ -166,7 +155,7 @@ public class ReposView extends View {
 
   private Component userInput(GridListDataView<Repo> dataView) {
     var search = new TextField();
-    search.setWidth("80%");
+    search.setWidthFull();
     search.setPlaceholder("Search");
     search.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
     search.setValueChangeMode(ValueChangeMode.EAGER);
@@ -174,20 +163,7 @@ public class ReposView extends View {
     search.addValueChangeListener(e -> updateTitle(dataView));
     dataView.addFilter(new SearchFilter(search));
 
-    var checkboxArchived = new Checkbox();
-    checkboxArchived.setWidthFull();
-    checkboxArchived.getStyle().set("max-width", "20%");
-    checkboxArchived.setLabel("Include archived");
-    checkboxArchived.addValueChangeListener(e -> dataView.refreshAll());
-    checkboxArchived.addValueChangeListener(e -> updateTitle(dataView));
-    dataView.addFilter(new RepoFilter(checkboxArchived));
-
-    var layout = new HorizontalLayout();
-    layout.setWidthFull();
-    layout.setAlignItems(Alignment.CENTER);
-    layout.add(search);
-    layout.add(checkboxArchived);
-    return layout;
+    return search;
   }
 
   private static Icon createIcon(VaadinIcon vaadinIcon) {
@@ -200,23 +176,6 @@ public class ReposView extends View {
 
   private void updateTitle(GridListDataView<Repo> dataView) {
     title.setText("Repositories (" + dataView.getItemCount() + ")");
-  }
-
-  private static class RepoFilter implements SerializablePredicate<Repo> {
-
-    private final Checkbox archived;
-
-    public RepoFilter(Checkbox archived) {
-      this.archived = archived;
-    }
-
-    @Override
-    public boolean test(Repo repo) {
-      if (archived.getValue()) {
-        return true;
-      }
-      return !repo.archived();
-    }
   }
 
   public class SearchFilter implements SerializablePredicate<Repo> {

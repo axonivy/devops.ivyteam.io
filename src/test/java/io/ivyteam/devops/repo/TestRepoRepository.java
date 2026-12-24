@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.ivyteam.devops.db.Database;
+import io.ivyteam.devops.file.File;
+import io.ivyteam.devops.file.FileRepository;
 
 class TestRepoRepository {
 
@@ -19,11 +21,12 @@ class TestRepoRepository {
   @TempDir
   Path tempDir;
 
+  Database db;
   RepoRepository repos;
 
   @BeforeEach
   void beforeEach() {
-    var db = new Database(tempDir.resolve("test.db"));
+    db = new Database(tempDir.resolve("test.db"));
     repos = new RepoRepository(db);
   }
 
@@ -37,6 +40,30 @@ class TestRepoRepository {
   void exist() {
     repos.create(REPO);
     assertThat(repos.exist("axonivy/test")).isTrue();
+  }
+
+  @Test
+  void delete() {
+    var other = Repo.create().name("axonivy/other").build();
+    repos.create(REPO);
+    repos.create(other);
+    repos.delete("axonivy/test");
+    assertThat(repos.all()).containsExactly(other);
+  }
+
+  @Test
+  void delete_cascades() {
+    repos.create(REPO);
+    var files = new FileRepository(db);
+    files.create(File.create().repository(REPO.name()).path(File.LICENSE).content("Apache").build());
+    repos.delete(REPO.name());
+    assertThat(files.all(REPO)).isEmpty();
+  }
+
+  @Test
+  void delete_nonExisting() {
+    repos.delete("axonivy/test");
+    assertThat(repos.all()).isEmpty();
   }
 
   @Test

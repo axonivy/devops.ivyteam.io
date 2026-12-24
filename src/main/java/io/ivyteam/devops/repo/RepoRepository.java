@@ -67,6 +67,17 @@ public class RepoRepository {
     }
   }
 
+  public void delete(String name) {
+    try (var connection = db.connection()) {
+      try (var stmt = connection.prepareStatement("DELETE FROM repository WHERE name = ?")) {
+        stmt.setString(1, name);
+        stmt.execute();
+      }
+    } catch (SQLException ex) {
+      throw new RuntimeException(ex);
+    }
+  }
+
   public void create(Repo repo) {
     try (var connection = db.connection()) {
       try (var stmt = connection.prepareStatement("DELETE FROM repository WHERE name = ?")) {

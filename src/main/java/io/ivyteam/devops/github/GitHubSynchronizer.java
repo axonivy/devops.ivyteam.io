@@ -93,7 +93,14 @@ public class GitHubSynchronizer {
 
       notify("Loading repositories from GitHub Organization " + org, 0);
 
-      var repos = reposFor(org);
+      var ghRepos = reposFor(org);
+      ghRepos.stream()
+          .filter(GHRepository::isArchived)
+          .forEach(r -> this.repos.delete(r.getFullName()));
+
+      var repos = ghRepos.stream()
+          .filter(r -> !r.isArchived())
+          .toList();
       double counter = 0;
       double allRepos = repos.size();
       for (var repo : repos) {
@@ -160,6 +167,11 @@ public class GitHubSynchronizer {
   }
 
   public void synch(GHRepository ghRepo) throws IOException {
+    if (ghRepo.isArchived()) {
+      repos.delete(ghRepo.getFullName());
+      return;
+    }
+
     var autolinks = new ArrayList<String>();
     ghRepo.listAutolinks().forEach(link -> autolinks.add(link.getUrlTemplate()));
 
