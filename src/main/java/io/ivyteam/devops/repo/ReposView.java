@@ -23,10 +23,13 @@ import io.ivyteam.devops.file.FileRepository;
 import io.ivyteam.devops.pullrequest.PullRequestRepository;
 import io.ivyteam.devops.repo.check.RepoCheck;
 import io.ivyteam.devops.repo.check.RepoCheck.Result;
+import io.ivyteam.devops.repo.codeowner.CodeOwners;
 import io.ivyteam.devops.securityscanner.ScanType;
 import io.ivyteam.devops.securityscanner.SecurityScanner;
 import io.ivyteam.devops.securityscanner.SecurityScannerRepository;
 import io.ivyteam.devops.securityscanner.SecurityScannerRepository.Key;
+import io.ivyteam.devops.user.UserCache;
+import io.ivyteam.devops.user.UserRepository;
 import io.ivyteam.devops.view.Ui;
 import io.ivyteam.devops.view.UrlState;
 import io.ivyteam.devops.view.View;
@@ -42,20 +45,23 @@ public class ReposView extends View implements BeforeEnterObserver {
   private final BranchRepository branches;
   private final FileRepository files;
   private final SecurityScannerRepository securityScanners;
+  private final UserRepository users;
 
   private List<Repo> repositories;
   private Map<String, Long> prCount;
   private Map<Key, SecurityScanner> scanners;
   private Map<String, List<Result>> failedChecks;
+  private Map<String, List<String>> codeOwners;
   private Show show;
 
   public ReposView(RepoRepository repos, PullRequestRepository prs, BranchRepository branches, FileRepository files,
-      SecurityScannerRepository securityScanners) {
+      SecurityScannerRepository securityScanners, UserRepository users) {
     this.repos = repos;
     this.prs = prs;
     this.branches = branches;
     this.files = files;
     this.securityScanners = securityScanners;
+    this.users = users;
   }
 
   @Override
@@ -63,7 +69,10 @@ public class ReposView extends View implements BeforeEnterObserver {
     repositories = repos.all();
     prCount = prs.countByRepo();
     scanners = securityScanners.all();
-    failedChecks = failedChecks();
+    var fileCache = new FileCache(files.all());
+    failedChecks = failedChecks(fileCache);
+    codeOwners = repositories.stream()
+        .collect(Collectors.toMap(Repo::name, repo -> CodeOwners.mainOwners(repo, fileCache)));
 
     var url = new UrlState(event.getLocation());
     show = Show.of(url.get(SHOW_KEY, Show.ALL.key));
@@ -93,8 +102,7 @@ public class ReposView extends View implements BeforeEnterObserver {
     setContent(Ui.page(tiles, Ui.toolbar(search, count), grid));
   }
 
-  private Map<String, List<Result>> failedChecks() {
-    var fileCache = new FileCache(files.all());
+  private Map<String, List<Result>> failedChecks(FileCache fileCache) {
     var failed = new HashMap<String, List<Result>>();
     for (var repo : repositories) {
       failed.put(repo.name(), RepoCheck.run(repo, fileCache).stream()
@@ -154,6 +162,15 @@ public class ReposView extends View implements BeforeEnterObserver {
         .setFlexGrow(1)
         .setSortable(true)
         .setComparator(Comparator.comparing(Repo::name));
+
+    var userCache = new UserCache(users.all());
+    grid.addComponentColumn(repo -> Ui.owners(codeOwners.get(repo.name()), userCache))
+        .setHeader("Code owners")
+        .setWidth("140px")
+        .setFlexGrow(0)
+        .setSortable(true)
+        .setComparator(Comparator.comparing(repo -> String.join(",", codeOwners.get(repo.name())),
+            String.CASE_INSENSITIVE_ORDER));
 
     var branchCount = branches.countByRepo();
     addCountColumn(grid, "PRs", "pulls", prCount);

@@ -1,6 +1,7 @@
 package io.ivyteam.devops.view;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.avatar.Avatar;
@@ -22,6 +23,7 @@ import com.vaadin.flow.data.value.ValueChangeMode;
 
 import io.ivyteam.devops.repo.Repo;
 import io.ivyteam.devops.user.User;
+import io.ivyteam.devops.user.UserCache;
 
 /**
  * Building blocks which are shared between the views. The look is defined in
@@ -157,6 +159,20 @@ public class Ui {
       cell.add(link);
     }
     return cell;
+  }
+
+  /** Code owners can be unknown users, teams (org/team) or email addresses. */
+  public static Component owners(List<String> owners, UserCache userCache) {
+    if (owners.stream().allMatch(User::isLogin)) {
+      return people(owners.stream()
+          .map(owner -> Objects.requireNonNullElseGet(userCache.get(owner),
+              () -> User.create().login(owner).build()))
+          .toList());
+    }
+    var names = String.join(", ", owners);
+    var text = text(names, "ellipsis");
+    text.setTitle(names);
+    return text;
   }
 
   public static Avatar avatar(String name, String url) {

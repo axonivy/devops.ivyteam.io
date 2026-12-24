@@ -26,6 +26,7 @@ import io.ivyteam.devops.pullrequest.PullRequestCache;
 import io.ivyteam.devops.pullrequest.PullRequestGrid;
 import io.ivyteam.devops.pullrequest.PullRequestRepository;
 import io.ivyteam.devops.repo.check.RepoCheck;
+import io.ivyteam.devops.repo.codeowner.CodeOwners;
 import io.ivyteam.devops.securityscanner.ScanType;
 import io.ivyteam.devops.securityscanner.SecurityScannerRepository;
 import io.ivyteam.devops.securityscanner.SecurityScannerRepository.Key;
@@ -90,7 +91,7 @@ public class RepoView extends View implements HasUrlParameter<String> {
     var repoBranches = branches.findByRepo(repo.name());
 
     var tabs = new UrlTabs(url);
-    tabs.addTab("overview", "Overview", createOverview(repo));
+    tabs.addTab("overview", "Overview", createOverview(repo, userCache));
     tabs.addTab("pulls", "Pull Requests", repoPrs.size(),
         new PullRequestGrid(repoPrs, userCache, url).withoutRepository().create());
     tabs.addTab("branches", "Branches", repoBranches.size(),
@@ -98,8 +99,14 @@ public class RepoView extends View implements HasUrlParameter<String> {
     setContent(tabs.restoreSelection());
   }
 
-  private Component createOverview(Repo repo) {
-    return Ui.div("cards", createChecks(repo), createSecurity(repo), createFiles(repo), createSettings(repo));
+  private Component createOverview(Repo repo, UserCache userCache) {
+    return Ui.div("cards", createCodeOwners(repo, userCache), createChecks(repo), createSecurity(repo),
+        createFiles(repo), createSettings(repo));
+  }
+
+  private Component createCodeOwners(Repo repo, UserCache userCache) {
+    var owners = CodeOwners.mainOwners(repo, new FileCache(files.all(repo)));
+    return Ui.card("Code owners", "", Ui.owners(owners, userCache));
   }
 
   private Component createChecks(Repo repo) {
