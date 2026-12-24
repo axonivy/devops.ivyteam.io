@@ -29,7 +29,7 @@ class TestEncodeBracketsValve {
     factory.addConnectorCustomizers(connector -> connector.setProperty("relaxedPathChars", "[]"));
     new EncodeBracketsValve.Customizer().customize(factory);
     server = factory.getWebServer(context -> {
-      context.addFilter("forwarded", new ForwardedHeaderFilter())
+      context.addFilter("forwarded", new ForwardedHeaderFilter(false))
           .addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), false, "/*");
       context.addServlet("echo", new EchoServlet()).addMapping("/*");
     });
