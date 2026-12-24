@@ -1,5 +1,7 @@
 package io.ivyteam.devops.file;
 
+import java.util.List;
+
 public record File(
     String repository,
     String path,
@@ -10,6 +12,9 @@ public record File(
   public static final String GITHUB_RENOVATE_JSON = ".github/renovate.json";
   public static final String SECURITY_MD = "SECURITY.md";
   public static final String CODE_OF_CONDUCT_MD = "CODE_OF_CONDUCT.md";
+
+  /** Possible locations, GitHub uses the first one which exists. */
+  public static final List<String> CODEOWNERS = List.of(".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS");
 
   public static Builder create() {
     return new Builder();

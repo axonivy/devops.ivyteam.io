@@ -196,14 +196,11 @@ public class GitHubSynchronizer {
 
     for (var f : List.of(File.LICENSE, File.SECURITY_MD, File.CODE_OF_CONDUCT_MD, File.RENOVATE_JSON,
         File.GITHUB_RENOVATE_JSON)) {
-      var content = readFile(ghRepo, f);
-      if (content != null && !content.isEmpty()) {
-        var file = File.create()
-            .repository(repo.name())
-            .path(f)
-            .content(content)
-            .build();
-        files.create(file);
+      synchFile(ghRepo, f);
+    }
+    for (var f : File.CODEOWNERS) {
+      if (synchFile(ghRepo, f)) {
+        break;
       }
     }
 
@@ -216,6 +213,19 @@ public class GitHubSynchronizer {
         .forEach(branches::create);
 
     syncSecurityScanner(ghRepo);
+  }
+
+  private boolean synchFile(GHRepository repo, String path) throws IOException {
+    var content = readFile(repo, path);
+    if (content == null || content.isEmpty()) {
+      return false;
+    }
+    files.create(File.create()
+        .repository(repo.getFullName())
+        .path(path)
+        .content(content)
+        .build());
+    return true;
   }
 
   private String readFile(GHRepository repo, String file) throws IOException {

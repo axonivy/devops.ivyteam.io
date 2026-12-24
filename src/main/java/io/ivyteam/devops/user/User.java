@@ -25,6 +25,11 @@ public record User(
     return login.endsWith("[bot]");
   }
 
+  /** Teams (org/team) and email addresses are not logins. */
+  public static boolean isLogin(String name) {
+    return !name.contains("/") && !name.contains("@");
+  }
+
   public static Builder create() {
     return new Builder();
   }
