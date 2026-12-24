@@ -1,178 +1,178 @@
 package io.ivyteam.devops.branch;
 
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.function.Consumer;
 
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.grid.Grid;
-import com.vaadin.flow.component.grid.dataview.GridListDataView;
-import com.vaadin.flow.component.html.Anchor;
-import com.vaadin.flow.component.icon.Icon;
+import com.vaadin.flow.component.grid.GridSortOrder;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
-import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
-import com.vaadin.flow.router.Location;
-import com.vaadin.flow.router.QueryParameters;
-import com.vaadin.flow.router.RouteConfiguration;
-import com.vaadin.flow.router.RouteParameters;
 
 import io.ivyteam.devops.pullrequest.PullRequestCache;
-import io.ivyteam.devops.repo.Repo;
-import io.ivyteam.devops.repo.ReposView;
 import io.ivyteam.devops.settings.SettingsManager;
+import io.ivyteam.devops.user.User;
 import io.ivyteam.devops.user.UserCache;
-import io.ivyteam.devops.user.UsersView;
+import io.ivyteam.devops.view.RelativeTime;
+import io.ivyteam.devops.view.Ui;
+import io.ivyteam.devops.view.UrlState;
 
 public class BranchGrid {
 
-  private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+  private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+      .withZone(ZoneId.systemDefault());
   private static final String PREFIXES_KEY = "filter";
   private static final String SEARCH_KEY = "search";
+  private static final String HIDE_BOTS_KEY = "hideBots";
 
   private final List<Branch> branches;
-  private final Class<? extends Component> navigationTarget;
-  private final RouteParameters routeParameters;
-  private final Consumer<GridListDataView<?>> update;
-  private String searchValue = "";
-  private String excludedPrefixes = "";
-  private PullRequestCache prCache;
-  private UserCache userCache;
+  private final PullRequestCache prCache;
+  private final UserCache userCache;
+  private final UrlState url;
+  private boolean showRepository = true;
+  private boolean showAuthor = true;
 
-  public BranchGrid(List<Branch> branches, PullRequestCache prCache, Class<? extends Component> navigationTarget,
-      RouteParameters routeParameters, Consumer<GridListDataView<?>> update, UserCache userCache) {
+  public BranchGrid(List<Branch> branches, PullRequestCache prCache, UserCache userCache, UrlState url) {
     this.branches = branches;
     this.prCache = prCache;
-    this.navigationTarget = navigationTarget;
-    this.routeParameters = routeParameters;
-    this.update = update;
     this.userCache = userCache;
+    this.url = url;
+  }
+
+  public BranchGrid withoutRepository() {
+    showRepository = false;
+    return this;
+  }
+
+  public BranchGrid withoutAuthor() {
+    showAuthor = false;
+    return this;
   }
 
   public Component create() {
     var grid = new Grid<Branch>(branches);
-    grid.setSizeFull();
+    Ui.style(grid, "No branches found");
 
-    grid.addComponentColumn(branch -> UsersView.avatar(userCache.get(branch.lastCommitAuthor())))
-        .setHeader("Author")
-        .setWidth("10%")
-        .setSortable(true)
-        .setComparator(Comparator.comparing(Branch::lastCommitAuthor));
-
-    grid.addComponentColumn(branch -> ReposView.repoLink(Repo.create().name(branch.repository()).build()))
-        .setHeader("Repository")
-        .setWidth("20%")
-        .setSortable(true)
-        .setComparator(Comparator.comparing(Branch::repository));
-
-    grid.addComponentColumn(branch -> new Anchor(branch.ghLink(), branch.name()))
+    grid.addComponentColumn(BranchGrid::branchLink)
         .setHeader("Branch")
+        .setWidth("280px")
+        .setFlexGrow(3)
         .setSortable(true)
-        .setComparator(Comparator.comparing(Branch::name))
-        .setWidth("30%");
+        .setComparator(Comparator.comparing(Branch::name));
 
-    grid
-        .addComponentColumn(branch -> {
-          var prs = prCache.get(branch.repository(), branch.name());
-          var layout = new HorizontalLayout();
-          for (var pr : prs) {
-            layout.add(new Anchor(pr.ghLink(), "#" + pr.id()));
-          }
-          return layout;
-        })
+    if (showRepository) {
+      grid.addComponentColumn(branch -> Ui.repoLink(branch.repository()))
+          .setHeader("Repository")
+          .setWidth("240px")
+          .setFlexGrow(2)
+          .setSortable(true)
+          .setComparator(Comparator.comparing(Branch::repository));
+    }
+
+    grid.addComponentColumn(this::pullRequests)
         .setHeader("PR")
-        .setWidth("5%");
+        .setWidth("110px")
+        .setFlexGrow(0);
 
-    grid
-        .addColumn(branch -> DATE_FORMAT.format(branch.authoredDate()))
+    if (showAuthor) {
+      grid.addComponentColumn(branch -> Ui.userLink(userCache.get(branch.lastCommitAuthor())))
+          .setHeader("Last commit by")
+          .setWidth("210px")
+          .setFlexGrow(1)
+          .setSortable(true)
+          .setComparator(Comparator.comparing(Branch::lastCommitAuthor));
+    }
+
+    var updated = grid.addComponentColumn(BranchGrid::updated)
         .setHeader("Updated")
-        .setWidth("10%")
+        .setWidth("150px")
+        .setFlexGrow(0)
         .setSortable(true)
         .setComparator(Comparator.comparing(Branch::authoredDate));
+    grid.sort(GridSortOrder.desc(updated).build());
 
-    grid
-        .addComponentColumn(branch -> {
-          if (branch.protectedBranch()) {
-            var icon = createIcon(VaadinIcon.LOCK);
-            icon.setTooltipText("Protected");
-            return icon;
-          }
-          return null;
-        })
-        .setWidth("5%");
-
-    var layout = new VerticalLayout();
-    layout.setHeightFull();
-
-    UI.getCurrent().getPage().fetchCurrentURL(url -> {
-      var queryParams = QueryParameters.fromString(url.getQuery());
-      searchValue = queryParams.getSingleParameter(SEARCH_KEY).orElse("");
-      excludedPrefixes = queryParams.getSingleParameter(PREFIXES_KEY)
-          .orElseGet(() -> SettingsManager.INSTANCE.get().excludedBranchPrefixes());
-
-      var inputLayout = userInput(grid.getListDataView());
-      layout.add(inputLayout);
-      layout.add(grid);
-    });
-    update.accept(grid.getListDataView());
-    return layout;
+    return Ui.page(toolbar(grid), grid);
   }
 
-  private Component userInput(GridListDataView<Branch> dataView) {
-    var search = new TextField();
-    search.setWidth("30%");
-    search.setPlaceholder("Search");
-    search.setValue(searchValue);
-    search.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
-    search.setValueChangeMode(ValueChangeMode.EAGER);
-    search.addValueChangeListener(e -> {
-      searchValue = e.getValue();
-      updateQueryParams();
-      dataView.refreshAll();
-    });
-    search.addValueChangeListener(e -> update.accept(dataView));
+  private Component toolbar(Grid<Branch> grid) {
+    var defaultPrefixes = SettingsManager.INSTANCE.get().excludedBranchPrefixes();
 
-    var excludedBranchPrefixes = new TextField();
-    excludedBranchPrefixes.setWidth("70%");
-    excludedBranchPrefixes.setHelperText("Branch prefixes to be excluded, e.g. main,release/,stale/");
-    excludedBranchPrefixes.setValueChangeMode(ValueChangeMode.EAGER);
-    excludedBranchPrefixes.addValueChangeListener(e -> {
-      excludedPrefixes = e.getValue();
-      updateQueryParams();
-      dataView.refreshAll();
-    });
-    excludedBranchPrefixes.addValueChangeListener(e -> update.accept(dataView));
-    excludedBranchPrefixes.setValue(excludedPrefixes);
+    var search = Ui.search("Search branches", url.get(SEARCH_KEY, ""));
+
+    var excluded = new TextField();
+    excluded.addClassName("exclude");
+    excluded.setPrefixComponent(Ui.text("Exclude", "muted"));
+    excluded.setAriaLabel("Branch prefixes to exclude");
+    excluded.setPlaceholder("main,release/,stale/");
+    excluded.setTooltipText("Hides branches which start with one of these comma separated prefixes");
+    excluded.setClearButtonVisible(true);
+    excluded.setValueChangeMode(ValueChangeMode.LAZY);
+    excluded.setValue(url.get(PREFIXES_KEY, defaultPrefixes));
+
+    var hideBots = Ui.hideBots(showAuthor && url.is(HIDE_BOTS_KEY));
+    hideBots.setVisible(showAuthor);
+    var count = Ui.text("", "result-count");
+
+    var dataView = grid.getListDataView();
     dataView.addFilter(new SearchFilter(search));
-    dataView.addFilter(new ExcludedBranchesFilter(excludedBranchPrefixes));
-    var inputLayout = new HorizontalLayout();
-    inputLayout.add(search, excludedBranchPrefixes);
-    inputLayout.setWidthFull();
-    return inputLayout;
+    dataView.addFilter(new ExcludedBranchesFilter(excluded));
+    dataView.addFilter(branch -> !hideBots.getValue() || !User.isBot(branch.lastCommitAuthor()));
+
+    Runnable refresh = () -> {
+      dataView.refreshAll();
+      count.setText(Ui.count(dataView.getItemCount(), branches.size(), "branches"));
+    };
+    search.addValueChangeListener(e -> {
+      url.set(SEARCH_KEY, e.getValue(), "");
+      refresh.run();
+    });
+    excluded.addValueChangeListener(e -> {
+      url.set(PREFIXES_KEY, e.getValue(), defaultPrefixes);
+      refresh.run();
+    });
+    hideBots.addValueChangeListener(e -> {
+      url.set(HIDE_BOTS_KEY, e.getValue());
+      refresh.run();
+    });
+    refresh.run();
+
+    return Ui.toolbar(search, excluded, hideBots, count);
   }
 
-  private Icon createIcon(VaadinIcon vaadinIcon) {
-    var icon = vaadinIcon.create();
-    icon.getStyle().set("padding", "var(--lumo-space-xs");
-    return icon;
+  private static Component branchLink(Branch branch) {
+    var link = Ui.external(branch.ghLink(), branch.name());
+    link.addClassName("ellipsis");
+    link.setTitle(branch.name());
+    var cell = Ui.div("link-cell", link);
+    if (branch.protectedBranch()) {
+      var icon = VaadinIcon.LOCK.create();
+      icon.setSize("14px");
+      icon.addClassName("muted");
+      icon.setTooltipText("Protected branch");
+      cell.add(icon);
+    }
+    return cell;
   }
 
-  private void updateQueryParams() {
-    var baseUrl = RouteConfiguration.forSessionScope().getUrl(navigationTarget, routeParameters);
-    var params = new HashMap<String, String>();
-    if (!searchValue.isEmpty()) {
-      params.put(SEARCH_KEY, searchValue);
+  private Component pullRequests(Branch branch) {
+    var cell = Ui.div("link-cell");
+    for (var pr : prCache.get(branch.repository(), branch.name())) {
+      var link = Ui.external(pr.ghLink(), "#" + pr.id());
+      link.setTitle(pr.title());
+      cell.add(link);
     }
-    if (!excludedPrefixes.isEmpty()) {
-      params.put(PREFIXES_KEY, excludedPrefixes);
-    }
-    var queryParams = params.isEmpty() ? QueryParameters.empty() : QueryParameters.simple(params);
-    var updatedLocation = new Location(baseUrl, queryParams);
-    UI.getCurrent().getPage().getHistory().replaceState(null, updatedLocation);
+    return cell;
+  }
+
+  private static Component updated(Branch branch) {
+    var time = Instant.ofEpochMilli(branch.authoredDate().getTime());
+    var text = new Span(RelativeTime.format(time, Instant.now()));
+    text.setTitle(DATE_FORMAT.format(time));
+    return text;
   }
 }

@@ -37,6 +37,8 @@ CREATE TABLE pull_request (
     title VARCHAR(400) NOT NULL,
     user VARCHAR(200) NOT NULL,
     branchName VARCHAR(400) NOT NULL,
+    assignees TEXT NOT NULL,
+    reviewers TEXT NOT NULL,
     PRIMARY KEY (repository, id),
     FOREIGN KEY (repository) REFERENCES repository (name) ON DELETE CASCADE,
     FOREIGN KEY (user) REFERENCES user (login) ON DELETE CASCADE

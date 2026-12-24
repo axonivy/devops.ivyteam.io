@@ -2,118 +2,139 @@ package io.ivyteam.devops.pullrequest;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.grid.Grid;
-import com.vaadin.flow.component.grid.dataview.GridListDataView;
-import com.vaadin.flow.component.html.Anchor;
-import com.vaadin.flow.component.icon.Icon;
-import com.vaadin.flow.component.icon.VaadinIcon;
-import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
-import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.TextField;
-import com.vaadin.flow.data.value.ValueChangeMode;
-import com.vaadin.flow.function.SerializablePredicate;
 
-import io.ivyteam.devops.repo.Repo;
-import io.ivyteam.devops.repo.ReposView;
+import io.ivyteam.devops.user.User;
 import io.ivyteam.devops.user.UserCache;
-import io.ivyteam.devops.user.UsersView;
+import io.ivyteam.devops.view.Ui;
+import io.ivyteam.devops.view.UrlState;
 
 public class PullRequestGrid {
 
-  public static Component create(List<PullRequest> prs, Consumer<GridListDataView<?>> update, UserCache userCache) {
-    var grid = new Grid<>(prs);
-    grid.setSizeFull();
+  private static final String SEARCH_KEY = "prSearch";
+  private static final String HIDE_BOTS_KEY = "prHideBots";
 
-    grid
-        .addColumn(pr -> pr.id())
+  private final List<PullRequest> prs;
+  private final UserCache userCache;
+  private final UrlState url;
+  private boolean showRepository = true;
+  private boolean showAuthor = true;
+
+  public PullRequestGrid(List<PullRequest> prs, UserCache userCache, UrlState url) {
+    this.prs = prs;
+    this.userCache = userCache;
+    this.url = url;
+  }
+
+  public PullRequestGrid withoutRepository() {
+    showRepository = false;
+    return this;
+  }
+
+  public PullRequestGrid withoutAuthor() {
+    showAuthor = false;
+    return this;
+  }
+
+  public Component create() {
+    var grid = new Grid<PullRequest>(prs);
+    Ui.style(grid, "No pull requests found");
+
+    grid.addComponentColumn(PullRequestGrid::prLink)
+        .setHeader("Pull request")
+        .setWidth("270px")
+        .setFlexGrow(4)
+        .setSortable(true)
+        .setComparator(Comparator.comparing(PullRequest::title, String.CASE_INSENSITIVE_ORDER));
+
+    grid.addColumn(pr -> "#" + pr.id())
         .setHeader("ID")
-        .setWidth("5%")
-        .setSortable(true);
-
-    grid
-        .addComponentColumn(PullRequestGrid::prLink)
-        .setHeader("Title")
-        .setWidth("40%")
+        .setWidth("90px")
+        .setFlexGrow(0)
         .setSortable(true)
-        .setComparator(Comparator.comparing(PullRequest::title));
+        .setComparator(Comparator.comparing(PullRequest::id));
 
-    grid
-        .addComponentColumn(p -> ReposView.repoLink(Repo.create().name(p.repository()).build()))
-        .setHeader("Repo")
-        .setWidth("30%")
-        .setSortable(true)
-        .setComparator(Comparator.comparing(pr -> pr.repository()));
-
-    grid
-        .addComponentColumn(pr -> UsersView.avatar(userCache.get(pr.user())))
-        .setHeader("User")
-        .setWidth("20%")
-        .setSortable(true)
-        .setComparator(Comparator.comparing(PullRequest::user));
-
-    var searchFilter = searchFilter(grid.getListDataView(), update);
-    var layout = new VerticalLayout();
-    layout.setSizeFull();
-    layout.add(searchFilter);
-    layout.add(grid);
-    update.accept(grid.getListDataView());
-    return layout;
-  }
-
-  private static Component searchFilter(GridListDataView<PullRequest> dataView, Consumer<GridListDataView<?>> update) {
-    var search = new TextField();
-    search.setWidth("100%");
-    search.setPlaceholder("Search");
-    search.setPrefixComponent(new Icon(VaadinIcon.SEARCH));
-    search.setValueChangeMode(ValueChangeMode.EAGER);
-    search.addValueChangeListener(e -> dataView.refreshAll());
-    search.addValueChangeListener(e -> update.accept(dataView));
-    dataView.addFilter(new SearchFilter(search));
-
-    var inputLayout = new HorizontalLayout();
-    inputLayout.setWidthFull();
-    inputLayout.add(search);
-    return inputLayout;
-  }
-
-  private static Icon createIcon(VaadinIcon vaadinIcon) {
-    var icon = vaadinIcon.create();
-    icon.getStyle().set("padding", "0.25em");
-    return icon;
-  }
-
-  private static class SearchFilter implements SerializablePredicate<PullRequest> {
-
-    private final TextField search;
-
-    SearchFilter(TextField search) {
-      this.search = search;
+    if (showRepository) {
+      grid.addComponentColumn(pr -> Ui.repoLink(pr.repository()))
+          .setHeader("Repository")
+          .setWidth("220px")
+          .setFlexGrow(2)
+          .setSortable(true)
+          .setComparator(Comparator.comparing(PullRequest::repository));
     }
 
-    @Override
-    public boolean test(PullRequest pr) {
-      var searchValue = search.getValue().trim().toLowerCase();
-      if (searchValue.isEmpty()) {
-        return true;
-      }
-      var matchesName = pr.title().toLowerCase().contains(searchValue);
-      var matchesRepo = pr.repository().toLowerCase().contains(searchValue);
-      var matchesUser = pr.user().toLowerCase().contains(searchValue);
-      return matchesName || matchesRepo || matchesUser;
+    if (showAuthor) {
+      grid.addComponentColumn(pr -> Ui.userLink(userCache.get(pr.user())))
+          .setHeader("Author")
+          .setWidth("190px")
+          .setFlexGrow(1)
+          .setSortable(true)
+          .setComparator(Comparator.comparing(PullRequest::user));
     }
+
+    addPeopleColumn(grid, "Assignees", PullRequest::assignees);
+    addPeopleColumn(grid, "Reviewers", PullRequest::reviewers);
+
+    return Ui.page(toolbar(grid), grid);
   }
 
-  public static Component prLink(PullRequest pr) {
-    var icon = createIcon(VaadinIcon.EXTERNAL_LINK);
-    var layout = new HorizontalLayout();
-    layout.add(pr.title());
-    layout.add(new Anchor(pr.ghLink(), icon));
-    layout.setSpacing(false);
-    layout.setAlignItems(Alignment.CENTER);
-    return layout;
+  private void addPeopleColumn(Grid<PullRequest> grid, String header, Function<PullRequest, List<String>> logins) {
+    grid.addComponentColumn(pr -> Ui.people(logins.apply(pr).stream()
+        .map(userCache::get)
+        .filter(Objects::nonNull)
+        .toList()))
+        .setHeader(header)
+        .setWidth("160px")
+        .setFlexGrow(1)
+        .setSortable(true)
+        .setComparator(Comparator.comparing(pr -> String.join(",", logins.apply(pr)), String.CASE_INSENSITIVE_ORDER));
+  }
+
+  private Component toolbar(Grid<PullRequest> grid) {
+    var search = Ui.search("Search pull requests", url.get(SEARCH_KEY, ""));
+    var hideBots = Ui.hideBots(showAuthor && url.is(HIDE_BOTS_KEY));
+    hideBots.setVisible(showAuthor);
+    var count = Ui.text("", "result-count");
+
+    var dataView = grid.getListDataView();
+    dataView.addFilter(pr -> matches(pr, search.getValue().trim().toLowerCase()));
+    dataView.addFilter(pr -> !hideBots.getValue() || !User.isBot(pr.user()));
+
+    Runnable refresh = () -> {
+      dataView.refreshAll();
+      count.setText(Ui.count(dataView.getItemCount(), prs.size(), "pull requests"));
+    };
+    search.addValueChangeListener(e -> {
+      url.set(SEARCH_KEY, e.getValue(), "");
+      refresh.run();
+    });
+    hideBots.addValueChangeListener(e -> {
+      url.set(HIDE_BOTS_KEY, e.getValue());
+      refresh.run();
+    });
+    refresh.run();
+
+    return Ui.toolbar(search, hideBots, count);
+  }
+
+  private static boolean matches(PullRequest pr, String search) {
+    return pr.title().toLowerCase().contains(search)
+        || pr.repository().toLowerCase().contains(search)
+        || pr.user().toLowerCase().contains(search)
+        || ("#" + pr.id()).contains(search)
+        || Stream.concat(pr.assignees().stream(), pr.reviewers().stream())
+            .anyMatch(login -> login.toLowerCase().contains(search));
+  }
+
+  private static Component prLink(PullRequest pr) {
+    var link = Ui.external(pr.ghLink(), pr.title());
+    link.addClassName("ellipsis");
+    link.setTitle(pr.title());
+    return Ui.div("link-cell", link);
   }
 }

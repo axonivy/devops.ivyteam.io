@@ -1,30 +1,38 @@
 package io.ivyteam.devops.branch;
 
-import com.vaadin.flow.component.grid.dataview.GridListDataView;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.router.RouteParameters;
 
 import io.ivyteam.devops.pullrequest.PullRequestCache;
 import io.ivyteam.devops.pullrequest.PullRequestRepository;
 import io.ivyteam.devops.user.UserCache;
 import io.ivyteam.devops.user.UserRepository;
+import io.ivyteam.devops.view.UrlState;
 import io.ivyteam.devops.view.View;
 
 @Route("branches")
-public class BranchesView extends View {
+public class BranchesView extends View implements BeforeEnterObserver {
 
-  public BranchesView(BranchRepository branches, PullRequestRepository prRepo, UserRepository users) {
-    var allBranches = branches.all();
-    var routeParameters = new RouteParameters();
-    var userCache = new UserCache(users.all());
-    var prCache = new PullRequestCache(prRepo.all());
-    var component = new BranchGrid(allBranches, prCache, BranchesView.class, routeParameters, this::updateTitle,
-        userCache)
-        .create();
-    setContent(component);
+  private final BranchRepository branches;
+  private final PullRequestRepository prs;
+  private final UserRepository users;
+
+  public BranchesView(BranchRepository branches, PullRequestRepository prs, UserRepository users) {
+    this.branches = branches;
+    this.prs = prs;
+    this.users = users;
   }
 
-  private void updateTitle(GridListDataView<?> dataView) {
-    title.setText("Branches (" + dataView.getItemCount() + ")");
+  @Override
+  public void beforeEnter(BeforeEnterEvent event) {
+    var prCache = new PullRequestCache(prs.all());
+    var userCache = new UserCache(users.all());
+    setContent(new BranchGrid(branches.all(), prCache, userCache, new UrlState(event.getLocation())).create());
+  }
+
+  @Override
+  public String title() {
+    return "Branches";
   }
 }

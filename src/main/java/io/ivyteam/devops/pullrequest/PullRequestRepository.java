@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -62,26 +63,65 @@ public class PullRequestRepository {
   }
 
   public void create(PullRequest pr) {
-    var user = User.create()
-        .login(pr.user())
-        .build();
-    if (!users.exists(user)) {
-      users.create(user);
-    }
+    ensureUsers(List.of(pr.user()));
+    ensureUsers(pr.assignees());
+    ensureUsers(pr.reviewers());
 
     try (var connection = db.connection()) {
       try (var s = connection
           .prepareStatement(
-              "INSERT INTO pull_request (repository, id, title, user, branchName) VALUES (?, ?, ?, ?, ?)")) {
+              "INSERT INTO pull_request (repository, id, title, user, branchName, assignees, reviewers) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
         s.setString(1, pr.repository());
         s.setLong(2, pr.id());
         s.setString(3, pr.title());
         s.setString(4, pr.user());
         s.setString(5, pr.branchName());
+        s.setString(6, String.join(",", pr.assignees()));
+        s.setString(7, String.join(",", pr.reviewers()));
         s.execute();
       }
     } catch (SQLException ex) {
       throw new RuntimeException(ex);
+    }
+  }
+
+  public Optional<PullRequest> find(String repository, long id) {
+    try (var connection = db.connection()) {
+      try (var stmt = connection.prepareStatement("SELECT * FROM pull_request WHERE repository = ? AND id = ?")) {
+        stmt.setString(1, repository);
+        stmt.setLong(2, id);
+        return query(stmt).stream().findAny();
+      }
+    } catch (SQLException ex) {
+      throw new RuntimeException(ex);
+    }
+  }
+
+  public void update(PullRequest pr) {
+    ensureUsers(pr.assignees());
+    ensureUsers(pr.reviewers());
+    try (var connection = db.connection()) {
+      try (var s = connection.prepareStatement(
+          "UPDATE pull_request SET title = ?, branchName = ?, assignees = ?, reviewers = ? WHERE repository = ? AND id = ?")) {
+        s.setString(1, pr.title());
+        s.setString(2, pr.branchName());
+        s.setString(3, String.join(",", pr.assignees()));
+        s.setString(4, String.join(",", pr.reviewers()));
+        s.setString(5, pr.repository());
+        s.setLong(6, pr.id());
+        s.execute();
+      }
+    } catch (SQLException ex) {
+      throw new RuntimeException(ex);
+    }
+  }
+
+  private void ensureUsers(List<String> logins) {
+    for (var login : logins) {
+      var user = User.create().login(login).build();
+      if (!users.exists(user)) {
+        users.create(user);
+      }
     }
   }
 
@@ -115,7 +155,13 @@ public class PullRequestRepository {
         .title(result.getString("title"))
         .user(result.getString("user"))
         .branchName(result.getString("branchName"))
+        .assignees(split(result.getString("assignees")))
+        .reviewers(split(result.getString("reviewers")))
         .build();
+  }
+
+  private static List<String> split(String logins) {
+    return logins.isEmpty() ? List.of() : List.of(logins.split(","));
   }
 
   public Map<String, Long> countByRepo() {

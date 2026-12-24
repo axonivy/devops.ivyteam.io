@@ -1,14 +1,14 @@
 package io.ivyteam.devops.repo.check;
 
-import io.ivyteam.devops.file.FileRepository;
+import io.ivyteam.devops.file.FileCache;
 import io.ivyteam.devops.repo.Repo;
 
 class FileExistsRepoCheck implements RepoCheck {
 
-  private final FileRepository files;
+  private final FileCache files;
   private final String fileName;
 
-  public FileExistsRepoCheck(FileRepository files, String fileName) {
+  public FileExistsRepoCheck(FileCache files, String fileName) {
     this.files = files;
     this.fileName = fileName;
   }
@@ -16,10 +16,10 @@ class FileExistsRepoCheck implements RepoCheck {
   @Override
   public Result check(Repo repo) {
     if (repo.archived()) {
-      return Result.success("Archived repository do not need a " + fileName);
+      return Result.success("Archived repositories do not need a " + fileName);
     }
     if (repo.privateRepo()) {
-      return Result.success("Private repository do not need a " + fileName);
+      return Result.success("Private repositories do not need a " + fileName);
     }
     var file = files.byPath(repo, fileName);
     if (file == null) {
@@ -29,6 +29,6 @@ class FileExistsRepoCheck implements RepoCheck {
     if (content == null || content.isEmpty()) {
       return Result.failed("Content of " + fileName + " file is empty");
     }
-    return Result.success("Reposistory contains " + fileName);
+    return Result.success("Repository contains " + fileName);
   }
 }

@@ -1,67 +1,93 @@
 package io.ivyteam.devops.job;
 
-import com.vaadin.flow.component.UI;
+import java.util.function.Consumer;
+
+import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.html.NativeLabel;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.router.Route;
 
 import io.ivyteam.devops.github.GitHubSynchronizer;
 import io.ivyteam.devops.github.GitHubSynchronizer.Progress;
+import io.ivyteam.devops.view.Ui;
 import io.ivyteam.devops.view.View;
 
 @Route("/jobs")
 public class JobsView extends View {
 
+  private final GitHubSynchronizer synchronizer;
   private final Button reindexButton;
-  private final NativeLabel progressBarLabelText;
-  private final ProgressBar progressBar;
-  private static Thread synchronizer;
+  private final Span status = Ui.text("", "muted");
+  private final ProgressBar progressBar = new ProgressBar();
+  private Consumer<Progress> listener;
 
-  public JobsView(GitHubSynchronizer syncher) {
-    title.setText("Jobs");
-    var div = new VerticalLayout();
+  public JobsView(GitHubSynchronizer synchronizer) {
+    this.synchronizer = synchronizer;
 
-    reindexButton = new Button("Reindex");
-    var ui = UI.getCurrent();
+    reindexButton = new Button("Reindex all", VaadinIcon.REFRESH.create());
+    reindexButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+    reindexButton.addClickListener(_ -> confirm());
 
-    reindexButton.setVisible(!syncher.isRunning());
-
-    if (syncher.isRunning()) {
-      updateUi(ui, syncher.getProgress());
-      syncher.addListener(progress -> updateUi(ui, progress));
-    }
-
-    reindexButton.addClickListener(clickEvent -> {
-      reindexButton.setVisible(false);
-      syncher.addListener(progress -> updateUi(ui, progress));
-      synchronizer = new Thread(() -> syncher.run());
-      synchronizer.start();
-    });
-
-    progressBarLabelText = new NativeLabel();
-    progressBarLabelText.setVisible(syncher.isRunning());
-    progressBar = new ProgressBar();
-    progressBar.setVisible(syncher.isRunning());
-
-    div.add(reindexButton, progressBarLabelText, progressBar);
-
-    setContent(div);
+    var page = Ui.page(Ui.card("Reindex all repositories",
+        "Loads repositories, branches, pull requests, users and security alerts from GitHub, "
+            + "and applies the standard settings to every repository. Runs automatically every night at 00:11.",
+        Ui.div("form-actions", reindexButton, status), progressBar));
+    page.addClassName("narrow");
+    setContent(page);
   }
 
-  private void updateUi(UI ui, Progress progress) {
-    ui.access(() -> {
-      progressBarLabelText.setVisible(true);
-      progressBar.setVisible(true);
-      progressBarLabelText.setText(progress.message());
-      progressBar.setValue(progress.percent());
+  @Override
+  protected void onAttach(AttachEvent event) {
+    super.onAttach(event);
+    var ui = event.getUI();
+    listener = progress -> ui.access(() -> update(progress));
+    synchronizer.addListener(listener);
+    update(synchronizer.getProgress());
+  }
 
-      if (progress.percent() == 1) {
-        reindexButton.setVisible(true);
-        progressBar.setVisible(false);
-        progressBarLabelText.setVisible(false);
-      }
-    });
+  @Override
+  protected void onDetach(DetachEvent event) {
+    synchronizer.removeListener(listener);
+    super.onDetach(event);
+  }
+
+  private void confirm() {
+    var dialog = new ConfirmDialog();
+    dialog.setHeader("Reindex all repositories?");
+    dialog.setText("This also applies the standard settings to every repository on GitHub, "
+        + "and can take several minutes.");
+    dialog.setCancelable(true);
+    dialog.setConfirmText("Reindex all");
+    dialog.addConfirmListener(_ -> start());
+    dialog.open();
+  }
+
+  private void start() {
+    if (synchronizer.isRunning()) {
+      return;
+    }
+    reindexButton.setEnabled(false);
+    status.setText("Starting…");
+    new Thread(synchronizer::run, "reindex").start();
+  }
+
+  private void update(Progress progress) {
+    var running = synchronizer.isRunning();
+    reindexButton.setEnabled(!running);
+    progressBar.setVisible(running);
+    if (progress != null) {
+      status.setText(progress.message());
+      progressBar.setValue(progress.percent());
+    }
+  }
+
+  @Override
+  public String title() {
+    return "Jobs";
   }
 }
